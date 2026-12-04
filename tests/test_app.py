@@ -33,7 +33,7 @@ def nav(page, h):
     ready(page, h)
 
 
-def start(page, workbook, name="Billy Smith"):
+def start(page, workbook, name="Billy Smith", items=True):
     page.goto(page.base)
     page.wait_for_selector("#w-name")
     page.fill("#w-name", name)
@@ -41,6 +41,8 @@ def start(page, workbook, name="Billy Smith"):
         page.click("[data-act=import]")
     fc.value.set_files(str(workbook))
     page.wait_for_selector(".modal [data-a=yes]")
+    if items:
+        page.click(".modal [data-seg=mode] [data-v=all]")
     page.click(".modal [data-a=yes]")
     page.wait_for_selector(".tiles")
     ready(page, "/")
@@ -97,12 +99,61 @@ def test_import_workbook(page, workbook):
     assert not page.errors
 
 
+def test_import_equipment_only_is_default(page, workbook):
+    start(page, workbook, items=False)
+    assert page.evaluate("() => STX_APP.S.eq.size") == 14
+    assert page.evaluate("() => STX_APP.S.items.size") == 0
+    assert page.locator(".stat.p1 b").inner_text() == "0"
+
+
+def test_remove_yard_items_keeps_own_and_not_completed(page, workbook):
+    start(page, workbook)
+    nav(page, "/item/new/EX0400")
+    page.click("[data-seg=priority] [data-v='1']")
+    page.click("[data-seg=type] [data-v=R]")
+    page.fill("#if-maint", "Field item")
+    page.click("#bottombar [data-act=save]")
+    page.wait_for_timeout(400)
+    nav(page, "/settings")
+    page.click("[data-act=rm-imported]")
+    page.click(".modal [data-a=yes]")
+    page.wait_for_timeout(400)
+    items = page.evaluate("() => [...STX_APP.S.items.values()]")
+    assert [i["maint"] for i in items] == ["Field item"]
+    assert page.locator("[data-act=rm-imported]").count() == 0
+    nav(page, "/weekly")
+    page.click("#bottombar [data-act=make]")
+    ready(page, "/send/")
+    files = files_for_current_send(page)
+    t = pdf_text(next(v for k, v in files.items() if k.endswith(".pdf")))
+    assert "OPEN ITEMS (1)" in t and "COMPLETED THIS WEEK (0)" in t and "Aftertreatment" not in t
+
+
+def test_reimport_with_items_keeps_own_items(page, workbook):
+    start(page, workbook)
+    nav(page, "/item/new/EX0400")
+    page.click("[data-seg=priority] [data-v='2']")
+    page.click("[data-seg=type] [data-v=M]")
+    page.fill("#if-maint", "Mine")
+    page.click("#bottombar [data-act=save]")
+    page.wait_for_timeout(400)
+    nav(page, "/settings")
+    with page.expect_file_chooser() as fc:
+        page.click("[data-act=import]")
+    fc.value.set_files(str(workbook))
+    page.click(".modal [data-seg=mode] [data-v=all]")
+    page.click(".modal [data-a=yes]")
+    ready(page, "/")
+    assert page.evaluate("() => STX_APP.S.items.size") == 8   # 7 from the workbook (not doubled) + mine
+
+
 def test_import_warnings_shown(page, workbook):
     page.goto(page.base)
     with page.expect_file_chooser() as fc:
         page.click("[data-act=import]")
     fc.value.set_files(str(workbook))
     page.wait_for_selector(".modal")
+    page.click(".modal [data-seg=mode] [data-v=all]")
     t = page.locator(".modal").inner_text()
     assert "FS0800" in t and "Check the year" in t
     assert "07/0726" in t

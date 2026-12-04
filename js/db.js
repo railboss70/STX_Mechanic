@@ -162,6 +162,7 @@
           eqDesc: String(cellVal(g(C.desc)) || "").trim(),
           eqCat: String(cellVal(g(C.cat)) || "").trim(),
           createdAt: assigned || today(),
+          imported: true, // came from the yard's workbook (can be removed in Settings)
           log: [{ at: new Date().toISOString(), text: "Imported from Equipment Plan workbook" }],
         };
         const yr = Number((assigned || "").slice(0, 4));

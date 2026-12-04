@@ -4,7 +4,8 @@ A phone app (installable web app) for the field mechanic. Inspect equipment with
 
 ## First time on the phone
 1. Open the link and add it to the home screen. On iPhone: Safari, then Share, then **Add to Home Screen**. On Android: Chrome, then ⋮, then **Install app**.
-2. Enter your name, then tap **Load Equipment Plan workbook** and pick the `.xlsm`. The app copies the **EQ List** (units, categories, QB #), **Open Items** and **Completed Items**.
+2. Enter your name, then tap **Load Equipment Plan workbook** and pick the `.xlsm`. By default the app copies only the **EQ List** (units, categories, QB #), so the work list starts empty and has only what the mechanic adds in the field. Choose **Equipment + the yard's work items** to also copy Open Items and Completed Items.
+   - **Settings → Remove the yard's work items** deletes everything that came from the workbook in one tap. Those items are removed, not marked completed, so they never appear on a weekly report. Items added in the app are kept. Any single item can also be removed with **Remove from list (not completed)**.
    - Old priority numbers 3 and higher become **Priority 3**. Payroll isn't used.
    - "TBD" in Est. Parts or Est. MH becomes blank, which prints as TBD.
    - Dates or cells it can't read (such as `#REF!`, `07/0726`, or a year like 2016 or 2036) are listed so you can fix them.
@@ -80,7 +81,7 @@ The repo contains no company data. The equipment list and work items come from t
 After any change, bump `VERSION` in `sw.js` so phones load the new version.
 
 ## Tests
-`tests/test_app.py` runs the real app in a phone-sized browser against a made-up sample workbook. It has 21 tests covering import and data cleanup, search, checklists by category, adding and retiring units, inspection validation and the follow-up questions, work items made from fails, autosave, red-tag reports, recipients, completing and reopening items, weekly PDF and Excel contents, past weeks, the Monday review, offline, backup and restore, and contacts.
+`tests/test_app.py` runs the real app in a phone-sized browser against a made-up sample workbook. It has 24 tests covering import and data cleanup, search, checklists by category, adding and retiring units, inspection validation and the follow-up questions, work items made from fails, autosave, red-tag reports, recipients, completing and reopening items, weekly PDF and Excel contents, past weeks, the Monday review, offline, backup and restore, and contacts.
 ```bash
 pip install pytest playwright pypdf openpyxl
 python -m playwright install chromium

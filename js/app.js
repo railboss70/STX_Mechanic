@@ -247,7 +247,7 @@
       <div class="home-hero"><img src="assets/stx-logo.jpg" alt="STX Corporation" class="home-logo"><h1>Mechanic Helper</h1><p>Inspections, red tags, the work list and the weekly Equipment Plan.</p></div>
       <section class="card">
         <h2>Get started</h2>
-        <p class="hint">Load the Equipment Plan workbook (.xlsm or .xlsx). The app copies the <b>EQ List</b>, <b>Open Items</b> and <b>Completed Items</b> onto this phone.</p>
+        <p class="hint">Load the Equipment Plan workbook (.xlsm or .xlsx). The app copies the <b>EQ List</b> onto this phone, so every unit is ready to pick. Bringing in the yard's work items is optional.</p>
         <button class="btn btn-primary btn-big" data-act="import">Load Equipment Plan workbook</button>
         <button class="btn btn-ghost btn-full" data-act="restore">Restore from a backup file</button>
         <button class="btn btn-ghost btn-full" data-act="empty">Start with an empty list</button>
@@ -274,26 +274,51 @@
       try { res = await importWorkbook(await f.arrayBuffer()); }
       catch (err) { toast(""); $("#toast").hidden = true; return modal(`<h3>Couldn't read that file</h3><p>${esc(err.message)}</p><button class="btn btn-primary btn-big" data-a="x">OK</button>`, (m, c) => m.onclick = (e) => e.target.closest("[data-a]") && c()); }
       $("#toast").hidden = true;
-      const hasItems = S.items.size > 0;
+      const own = [...S.items.values()].filter((i) => !isImported(i)).length;
+      const yard = [...S.items.values()].filter(isImported).length;
       modal(`<h3>Import ${esc(f.name)}</h3>
-        <p class="hint">${res.equipment.length} units · ${res.openCount} open items · ${res.doneCount} completed items</p>
-        ${hasItems ? `<p class="lastweek warn">This phone already has ${S.items.size} work items. Importing <b>replaces the work list</b> with the workbook's. Equipment is added or updated, and nothing is deleted.</p>` : ""}
-        <p class="hint">Old priority numbers 3 and higher become Priority 3. Change any of them from the work list.</p>
-        ${res.warnings.length ? `<div class="lastweek warn"><b>Check these after import:</b><ul>${res.warnings.slice(0, 12).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>${res.warnings.length > 12 ? "…and " + (res.warnings.length - 12) + " more" : ""}</div>` : ""}
+        <p class="hint">${res.equipment.length} units · ${res.openCount} open work items · ${res.doneCount} completed work items</p>
+        <div class="opts one" data-seg="mode" style="margin-top:8px">
+          <button type="button" data-v="eq" class="on">Equipment list only<small>Recommended. Your work list starts empty and only has what you add in the field.</small></button>
+          <button type="button" data-v="all">Equipment + the yard's work items<small>Also copies the workbook's open and completed items. They show on your weekly report.</small></button>
+        </div>
+        <div id="imp-items" hidden>
+          ${yard ? `<p class="lastweek warn">The ${yard} work items from your last import are replaced. Items you added in the app are kept${own ? " (" + own + ")" : ""}.</p>` : ""}
+          <p class="hint">Old priority numbers 3 and higher become Priority 3.</p>
+          ${res.warnings.length ? `<div class="lastweek warn"><b>Check these after import:</b><ul>${res.warnings.slice(0, 12).map((w) => `<li>${esc(w)}</li>`).join("")}</ul>${res.warnings.length > 12 ? "…and " + (res.warnings.length - 12) + " more" : ""}</div>` : ""}
+        </div>
+        <p class="hint">Equipment is added or updated. Nothing is removed from the equipment list.</p>
         <div class="row2"><button class="btn btn-secondary" data-a="no">Cancel</button><button class="btn btn-primary" data-a="yes">Import</button></div>`,
-      (m, close) => m.addEventListener("click", async (e) => {
-        const a = e.target.closest("[data-a]"); if (!a) return;
-        if (a.dataset.a === "no") return close();
-        for (const eq of res.equipment) { const old = S.eq.get(eq.id); await save.eq(Object.assign({}, old || {}, eq, old ? { active: old.active } : {})); }
-        if (hasItems) { await db.clear("items"); S.items.clear(); }
-        const ws = weekStart();
-        // Items already on the list are this week's starting point – no Monday review needed right away.
-        await db.putMany("items", res.items.map((it) => { it.reviewedWeek = ws; S.items.set(it.id, it); return [it.id, it]; }));
-        S.settings.setupDone = true; await save.settings();
-        close(); toast("Imported " + res.equipment.length + " units and " + res.items.length + " work items"); go("#/");
-      }));
+      (m, close) => {
+        let mode = "eq";
+        m.addEventListener("click", async (e) => {
+          const b = e.target.closest("[data-seg=mode] > button");
+          if (b) { mode = b.dataset.v; $$("[data-seg=mode] > button", m).forEach((x) => x.classList.toggle("on", x === b)); $("#imp-items", m).hidden = mode !== "all"; return; }
+          const a = e.target.closest("[data-a]"); if (!a) return;
+          if (a.dataset.a === "no") return close();
+          for (const eq of res.equipment) { const old = S.eq.get(eq.id); await save.eq(Object.assign({}, old || {}, eq, old ? { active: old.active } : {})); }
+          let msg = "Imported " + res.equipment.length + " units";
+          if (mode === "all") {
+            await removeImported();
+            const ws = weekStart();
+            // Items already on the list are this week's starting point – no Monday review needed right away.
+            await db.putMany("items", res.items.map((it) => { it.reviewedWeek = ws; S.items.set(it.id, it); return [it.id, it]; }));
+            msg += " and " + res.items.length + " work items";
+          }
+          S.settings.setupDone = true; await save.settings();
+          close(); toast(msg); go("#/");
+        });
+      });
     };
     input.click();
+  }
+  // Work items that came from the yard's workbook (not added in the app)
+  function isImported(it) { return !!it.imported || ((it.log || [])[0] || {}).text === "Imported from Equipment Plan workbook"; }
+  // Deletes them outright – they are NOT marked completed, so they never show on a weekly report.
+  async function removeImported() {
+    const ids = [...S.items.values()].filter(isImported).map((i) => i.id);
+    for (const id of ids) { S.items.delete(id); await db.del("items", id); }
+    return ids.length;
   }
   async function doBackup() {
     toast("Building backup…", 10000);
@@ -566,7 +591,7 @@
       ${it.photos && it.photos.length ? `<section class="card"><h2>Photos</h2>${thumbsHtml(it.photos, false, true)}</section>` : ""}
       ${src ? `<section class="card"><h2>From</h2><button class="btn btn-secondary btn-full" data-go="${it.source.kind === "inspection" ? "#/inspection/" + src.id : "#/send/" + src.reportId}">${it.source.kind === "inspection" ? "Inspection" : "Quick report"} on ${mdy(src.date)}</button></section>` : ""}
       ${!isNew ? `<section class="card"><h2>History</h2><ul class="log">${(it.log || []).slice().reverse().map((l) => `<li>${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</li>`).join("") || "<li>No changes yet</li>"}</ul>
-        <button class="btn btn-ghost btn-full danger-text" data-act="delete">Delete this item</button></section>` : ""}`;
+        <button class="btn btn-ghost btn-full danger-text" data-act="delete">Remove from list (not completed)</button></section>` : ""}`;
     fillThumbs(view);
     setBottom(isNew ? `<button class="btn btn-primary btn-big" data-act="save">Add to work list</button>`
       : it.completed ? `<div class="row2" style="max-width:616px;margin:0 auto"><button class="btn btn-secondary" data-act="reopen">Reopen</button><button class="btn btn-primary" data-act="save">Save</button></div>`
@@ -584,7 +609,7 @@
     view.onclick = async (ev) => {
       const g = ev.target.closest("[data-go]"); if (g) return go(g.dataset.go);
       if (ev.target.closest("[data-act=delete]")) {
-        if (!(await confirmBox("Delete this work item? This can't be undone.", "Delete", true))) return;
+        if (!(await confirmBox("Remove this item? It's deleted, not marked completed, so it won't show on any weekly report.", "Remove", true))) return;
         S.items.delete(it.id); await db.del("items", it.id); toast("Deleted"); history.back();
       }
     };
@@ -1196,6 +1221,7 @@
     try { const est = await navigator.storage.estimate(); usage = (est.usage / 1048576).toFixed(1) + " MB used"; } catch (e) { /* ignore */ }
     const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
     const contacts = S.settings.contacts || [];
+    const yardCount = [...S.items.values()].filter(isImported).length;
     view.innerHTML = `
       <section class="card"><h2>Mechanic</h2><label>Your name (on every report)<input type="text" id="st-name" value="${esc(S.settings.mechanic)}" autocapitalize="words" placeholder="First and last name"></label></section>
       <section class="card"><h2>Email contacts</h2><p class="hint">Equipment manager and supervisors. Pick who gets each report when you send it.</p>
@@ -1206,7 +1232,8 @@
         <button class="btn btn-primary btn-full" data-act="backup">Back up now</button>
         <button class="btn btn-secondary btn-full" data-act="restore">Restore from backup</button>
         <button class="btn btn-secondary btn-full" data-act="export">Export full work history to Excel</button></section>
-      <section class="card"><h2>Equipment Plan workbook</h2><p class="hint">Re-import the EQ List, Open Items and Completed Items from the .xlsm. This replaces the work list.</p><button class="btn btn-secondary btn-full" data-act="import">Load Equipment Plan workbook</button></section>
+      <section class="card"><h2>Equipment Plan workbook</h2><p class="hint">Update the equipment list from the .xlsm. You choose whether to bring in the yard's work items too.</p><button class="btn btn-secondary btn-full" data-act="import">Load Equipment Plan workbook</button>
+        ${yardCount ? `<p class="hint" style="margin-top:12px"><b>${yardCount} work items</b> on this phone came from the yard's workbook. Remove them to keep only what you add in the field. They're deleted, not marked completed, so they won't show on any weekly report.</p><button class="btn btn-danger btn-full" data-act="rm-imported">Remove the yard's work items (${yardCount})</button>` : ""}</section>
       <section class="card about"><h2>Install on the phone</h2><p><b>iPhone:</b> open in Safari, tap Share, then <b>Add to Home Screen</b>.</p><p><b>Android:</b> open in Chrome, tap ⋮, then <b>Add to Home screen</b> / <b>Install app</b>.</p><p>After the first visit it works with no signal.</p></section>
       <section class="card"><h2>Danger zone</h2><button class="btn btn-danger btn-full" data-act="erase">Erase everything on this phone</button></section>
       <p class="hint center">STX Mechanic Helper · ${esc(window.STX_VERSION || "")}</p>`;
@@ -1219,6 +1246,10 @@
       if (act === "backup") { await doBackup(); render(); }
       if (act === "restore") doRestore();
       if (act === "import") doImport();
+      if (act === "rm-imported") {
+        if (!(await confirmBox("Remove all " + yardCount + " work items that came from the yard's workbook? Items you added in the app stay.", "Remove them", true))) return;
+        const n = await removeImported(); toast("Removed " + n + " yard work items"); render();
+      }
       if (act === "export") {
         const all = [...S.items.values()].map(enrich);
         const f = await RP.weeklyXlsx({ weekStart: "2000-01-01", weekEnd: today(), mechanic: S.settings.mechanic, open: sortItems(all.filter((i) => !i.completed)), done: all.filter((i) => i.completed).sort((x, y) => String(y.completionDate).localeCompare(String(x.completionDate))), title: "STX Equipment Plan – full history as of " + mdy(today()) });

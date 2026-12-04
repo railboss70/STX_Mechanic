@@ -1,6 +1,6 @@
 // Offline support: caches the app so it opens with no cell signal.
 // Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = "stx-mh-v2";
+const VERSION = "stx-mh-v3";
 const FILES = [
   "./", "index.html", "css/style.css", "manifest.webmanifest",
   "js/db.js", "js/checklists.js", "js/reports.js", "js/app.js",
