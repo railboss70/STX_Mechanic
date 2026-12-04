@@ -78,7 +78,7 @@ The repo contains no company data. The equipment list and work items come from t
 | Workbook import, storage, week dates | `js/db.js` |
 | Colors and look | `css/style.css` |
 
-After any change, bump `VERSION` in `sw.js` so phones load the new version.
+After any change, bump `VERSION` in `sw.js` (so phones load the new version) and `STX_VERSION` in `js/app.js` to match. The version shows at the bottom of Settings.
 
 ## Tests
 `tests/test_app.py` runs the real app in a phone-sized browser against a made-up sample workbook. It has 24 tests covering import and data cleanup, search, checklists by category, adding and retiring units, inspection validation and the follow-up questions, work items made from fails, autosave, red-tag reports, recipients, completing and reopening items, weekly PDF and Excel contents, past weeks, the Monday review, offline, backup and restore, and contacts.

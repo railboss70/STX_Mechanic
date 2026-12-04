@@ -1,7 +1,7 @@
 // STX Mechanic Helper – screens and logic.
 (function () {
   "use strict";
-  window.STX_VERSION = "v1.0";
+  window.STX_VERSION = "v4";
   const { db, today, addDays, weekStart, weekEnd, mdy, yymmdd, uid, parseYmd, importWorkbook } = window.STX_DB;
   const CK = window.STX_CHECK, RP = window.STX_REPORTS;
   const $ = (s, r) => (r || document).querySelector(s);
