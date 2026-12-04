@@ -46,7 +46,8 @@
   // =====================================================================
   let toastTimer = null;
   function toast(msg, ms) {
-    const t = $("#toast"); t.textContent = msg; t.hidden = false;
+    const t = $("#toast"), bb = $("#bottombar"); t.textContent = msg; t.hidden = false;
+    t.style.bottom = (bb.hidden || document.body.classList.contains("typing") ? 16 : bb.offsetHeight + 12) + "px"; // never cover the buttons
     clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms || 2600);
   }
   function modal(html, mount) {
